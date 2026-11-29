@@ -213,6 +213,11 @@ export function renderBusinessResult(command: string, result: Json): string {
     return [
       `Agent: ${singleLine(result.name)}`,
       `Actor ID: ${singleLine(result.actor_id)}`,
+      ...optionalLine("Runtime", result.runtime),
+      ...optionalLine("Model", result.model),
+      ...optionalLine("Reasoning effort", result.reasoning_effort),
+      ...optionalLine("Computer ID", result.computer_id),
+      ...optionalLine("Workspace grant ID", result.workspace_grant_id),
       `Description: ${singleLine(result.description || undefined)}`,
       "Prompt:",
       displayText(result.prompt),

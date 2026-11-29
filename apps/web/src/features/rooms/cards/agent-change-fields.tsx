@@ -5,15 +5,25 @@ import { Icon } from "@/components/ui/icon";
 import type { Message } from "@/i18n/messages";
 import { useT } from "@/i18n/use-translation";
 
+import { createAgentMessages } from "../create-agent.messages";
 import { cardsMessages } from "./cards.messages";
 
 export interface AgentFieldChange {
-  field: "name" | "description" | "prompt";
+  field:
+    | "name"
+    | "description"
+    | "prompt"
+    | "runtime"
+    | "model"
+    | "reasoning_effort";
   before?: string;
   after: string;
 }
 
 const fieldLabel: Record<AgentFieldChange["field"], Message<string>> = {
+  runtime: createAgentMessages.runtime,
+  model: createAgentMessages.model,
+  reasoning_effort: createAgentMessages.thinkingEffort,
   description: cardsMessages.fieldDescription,
   name: cardsMessages.fieldName,
   prompt: cardsMessages.instructions,

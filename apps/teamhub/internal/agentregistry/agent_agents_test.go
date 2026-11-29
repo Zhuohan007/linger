@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/simplexai-labs/linger/apps/teamhub/internal/collaboration"
+	api "github.com/simplexai-labs/linger/contracts-go/teamhubagentapi"
+	httpapi "github.com/simplexai-labs/linger/contracts-go/teamhubpublic"
 )
 
 func TestAgentProfileChangeAcceptsOnlyContractLimits(t *testing.T) {
@@ -50,5 +52,39 @@ func TestAgentUpdateCardShowsOnlyChangedFields(t *testing.T) {
 	if card.Action != "update" || card.AgentName != "Writer" || card.TargetActorID != "actor_writer" ||
 		len(card.Changes) != 1 || card.Changes[0].Field != "name" || *card.Changes[0].Before != "Writer" || card.Changes[0].After != "Reviewer" {
 		t.Fatalf("card = %+v", card)
+	}
+}
+
+func TestSponsorAgentModelAndEffortOverrides(t *testing.T) {
+	runtime := httpapi.LocalRuntimeTypeCodex
+	current, next := "current", "next"
+	high, low := "high", "low"
+	inherited := httpapi.AgentRuntimeConfig{
+		Placement: &httpapi.AgentRuntimePlacement{RuntimeType: &runtime},
+		Model:     current, ReasoningEffort: &high,
+	}
+	catalog := []byte(`[{"type":"codex","status":"ready","models":[
+		{"id":"current","allowed_reasoning_effort":["high","low"]},
+		{"id":"next","allowed_reasoning_effort":["low"],"default_reasoning_effort":"low"}
+	]}]`)
+	for _, test := range []struct {
+		name          string
+		request       api.AgentCreateAgentRequest
+		model, effort string
+	}{
+		{"same model inherits effort", api.AgentCreateAgentRequest{Model: &current}, current, high},
+		{"new model uses its own default", api.AgentCreateAgentRequest{Model: &next}, next, low},
+		{"effort alone keeps the model", api.AgentCreateAgentRequest{ReasoningEffort: &low}, current, low},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requested, err := requestedSponsorRuntime(inherited, test.request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := resolveSponsorRuntime(catalog, requested)
+			if err != nil || got.Model != test.model || got.ReasoningEffort == nil || *got.ReasoningEffort != test.effort || *got.Placement.RuntimeType != runtime {
+				t.Fatalf("resolved config=%+v, error=%v", got, err)
+			}
+		})
 	}
 }

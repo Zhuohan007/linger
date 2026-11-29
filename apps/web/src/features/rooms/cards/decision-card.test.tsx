@@ -524,6 +524,26 @@ describe("DecisionCard", () => {
     expect(screen.getByRole("button", { name: "Don't create" })).toBeVisible();
   });
 
+  it("shows the selected runtime, model and reasoning effort before approval", () => {
+    renderCard(
+      agentCard({
+        ...createDetail(),
+        runtime_selection: {
+          runtime: "claude",
+          model: "review-model",
+          reasoning_effort: "high",
+        },
+      }),
+    );
+    const row = screen.getByRole("button", { expanded: false });
+    fireEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    const fields = screen.getByText("Name").closest("dl")!;
+    for (const value of ["claude", "review-model", "high"]) {
+      expect(within(fields).getByText(value).tagName).toBe("INS");
+    }
+  });
+
   it("shows each current Agent value beside its replacement", () => {
     renderCard(agentCard(updateDetail()));
 

@@ -5968,6 +5968,12 @@ export interface components {
       /** @description The full call arguments as JSON. */
       input: string;
     };
+    /** @description The resolved runtime settings shown for an explicit Agent creation choice. */
+    AgentChangeRuntimeSelection: {
+      runtime: components["schemas"]["LocalRuntimeType"];
+      model: string;
+      reasoning_effort?: components["schemas"]["AgentReasoningEffort"];
+    };
     AgentChangeConfirmationChange: {
       /** @enum {string} */
       field: "name" | "description" | "prompt";
@@ -5983,6 +5989,7 @@ export interface components {
       target_actor_id?: components["schemas"]["Id"];
       /** @description The changed Agent's current name, or the new Agent's name. */
       agent_name: string;
+      runtime_selection?: components["schemas"]["AgentChangeRuntimeSelection"];
       changes: components["schemas"]["AgentChangeConfirmationChange"][];
     };
     /** @enum {string} */

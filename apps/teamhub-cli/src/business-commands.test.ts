@@ -695,6 +695,46 @@ describe("agent commands", () => {
     );
   });
 
+  it("sends creation options and reads back the effective runtime and placement", async () => {
+    const selection = {
+      runtime: "claude",
+      model: "review-model",
+      reasoning_effort: "high",
+    };
+    const created = await run(
+      [
+        "agent",
+        "create",
+        "--name",
+        "Reviewer",
+        "--prompt-file",
+        "-",
+        "--runtime",
+        "claude",
+        "--model",
+        "review-model",
+        "--reasoning-effort",
+        "high",
+      ],
+      { status: "applied", actor_id: "actor_two" },
+    );
+    expect(created.exitCode).toBe(0);
+    expect(created.body()).toMatchObject(selection);
+    const read = await run(["agent", "get", "--agent-id", "actor_two"], {
+      actor_id: "actor_two",
+      name: "Reviewer",
+      description: "",
+      prompt: "Review every patch.",
+      computer_id: "computer_fixture",
+      workspace_grant_id: "grant_files",
+      ...selection,
+    });
+    expect(read.exitCode).toBe(0);
+    expect(read.stdout).toContain(
+      "Runtime: claude\nModel: review-model\nReasoning effort: high\nComputer ID: computer_fixture\nWorkspace grant ID: grant_files",
+    );
+  });
+
   it("creates a Room at once and names the Documents it did not deliver", async () => {
     const result = await run(
       [

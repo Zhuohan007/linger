@@ -285,7 +285,32 @@ func TestAgentCLIManagesSponsorAgents(t *testing.T) {
 	}
 	directRoomID := direct.ID
 	inDirect := agent.in("room", directRoomID)
-	createEditor := map[string]any{"invocation_id": agentInvocation("create-editor"), "name": "Editor", "prompt": "Edit for clarity."}
+	// The Computer advertises a different default model for Claude.
+	if _, err := env.pool.Exec(t.Context(), `UPDATE local_computers SET runtime_diagnostics = jsonb_set(runtime_diagnostics, '{1}',
+      '{"type":"claude","status":"ready","models":[{"id":"first","label":"First"},{"id":"review-model","label":"Reviewer","is_default":true,"allowed_reasoning_effort":["low","high"],"default_reasoning_effort":"low"}]}')
+      WHERE computer_id=$1`, fixtureComputerID); err != nil {
+		t.Fatal(err)
+	}
+	for field, value := range map[string]string{"model": "unknown", "reasoning_effort": "invalid", "runtime": "pi"} {
+		input := map[string]any{"invocation_id": agentInvocation("invalid-" + field), "name": "Invalid editor", "prompt": "Edit.", "runtime": "claude"}
+		input[field] = value
+		if status, body := inDirect.post("agents", input); status != http.StatusBadRequest || !containsJSONText(body, `"path":"`+field+`"`) {
+			t.Fatalf("invalid %s=%d %s", field, status, body)
+		}
+	}
+	if countRows(t, env, `SELECT count(*) FROM actors WHERE tenant_id=$1 AND display_name='Invalid editor'`, acmeTenant) != 0 {
+		t.Fatal("invalid runtime selection created an Agent")
+	}
+	checkSelection := func(actorID, effort string) {
+		t.Helper()
+		status, body := inDirect.post("agents/get", map[string]any{"actor_id": actorID})
+		var profile map[string]any
+		decode(t, body, &profile)
+		if status != http.StatusOK || profile["runtime"] != "claude" || profile["model"] != "review-model" || profile["reasoning_effort"] != effort || profile["computer_id"] != fixtureComputerID || profile["workspace_grant_id"] != "grant_files" {
+			t.Fatalf("runtime profile=%d %s", status, body)
+		}
+	}
+	createEditor := map[string]any{"runtime": "claude", "reasoning_effort": "high", "invocation_id": agentInvocation("create-editor"), "name": "Editor", "prompt": "Edit for clarity."}
 	// A publication failure lands after registration and after the notice row
 	// would be inserted. The retry must publish exactly once for the same Agent.
 	if _, err := env.pool.Exec(t.Context(), `CREATE FUNCTION reject_created_notice() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -329,6 +354,7 @@ func TestAgentCLIManagesSponsorAgents(t *testing.T) {
 		t.Fatalf("Direct Room create replay=%d %s", replay, again)
 	}
 	editorID := editor.ActorID
+	checkSelection(editorID, "high")
 	if got := countRows(t, env, `SELECT count(*) FROM messages WHERE room_id=$1 AND author_actor_id=$2 AND message_kind='room_notice'
 		AND notice @> jsonb_build_object('type','agent_created','agent',jsonb_build_object('id',$3::text)) AND NOT notice ? 'approved_by'`,
 		directRoomID, caller.Actor.ID, editorID); got != 1 {
@@ -388,11 +414,14 @@ func TestAgentCLIManagesSponsorAgents(t *testing.T) {
 		t.Fatal("a denied creation created an Agent")
 	}
 	// An approved creation is announced once in the card's Room, naming the approver.
-	status, body = elsewhere.post("agents", map[string]any{"invocation_id": agentInvocation("create-reviewer"), "name": "Reviewer", "prompt": "Review for accuracy."})
+	status, body = elsewhere.post("agents", map[string]any{"invocation_id": agentInvocation("create-reviewer"), "runtime": "claude", "model": "review-model", "name": "Reviewer", "prompt": "Review for accuracy."})
 	var reviewer agentChangeResult
 	decode(t, body, &reviewer)
 	if status != http.StatusOK || reviewer.Status != "confirmation_pending" {
 		t.Fatalf("create Reviewer=%d %s", status, body)
+	}
+	if countRows(t, env, `SELECT count(*) FROM decisions WHERE id=$1 AND view->'runtime_selection' = '{"runtime":"claude","model":"review-model","reasoning_effort":"low"}'::jsonb`, reviewer.InteractionID) != 1 {
+		t.Fatal("confirmation card did not show the resolved selection")
 	}
 	decideAgentChange(t, env, alice, reviewer, map[string]any{"decision": "approve"}, "succeeded")
 	if got := roomNotices(t, env, directRoomID, "agent_created", `{"agent":{"display_name":"Reviewer"},"approved_by":{"id":"actor_acme_alice"}}`); got != 1 {
@@ -404,6 +433,7 @@ func TestAgentCLIManagesSponsorAgents(t *testing.T) {
 	if err := env.pool.QueryRow(t.Context(), `SELECT id FROM actors WHERE tenant_id=$1 AND display_name='Reviewer' AND kind='agent'`, acmeTenant).Scan(&reviewerID); err != nil {
 		t.Fatal(err)
 	}
+	checkSelection(reviewerID, "low")
 	if got := agentDirectRooms(reviewerID); got != 1 {
 		t.Fatalf("approved Agent direct Rooms=%d want=1", got)
 	}
@@ -420,6 +450,29 @@ func TestAgentCLIManagesSponsorAgents(t *testing.T) {
 	}
 	if got := agentDirectRooms(reviewerID); got != 1 {
 		t.Fatalf("direct Rooms after replay=%d want=1", got)
+	}
+
+	// A previously reviewed configuration cannot silently fall back if the
+	// Computer stops offering that model while the card is pending.
+	status, body = elsewhere.post("agents", map[string]any{
+		"invocation_id": agentInvocation("create-copy-editor"), "name": "Copy Editor",
+		"prompt": "Edit the copy.", "runtime": "claude",
+	})
+	var stale agentChangeResult
+	decode(t, body, &stale)
+	if status != http.StatusOK || stale.Status != "confirmation_pending" {
+		t.Fatalf("create Copy Editor=%d %s", status, body)
+	}
+	if _, err := env.pool.Exec(t.Context(), `UPDATE local_computers SET runtime_diagnostics = runtime_diagnostics #- '{1,models,1}'
+		WHERE computer_id=$1`, fixtureComputerID); err != nil {
+		t.Fatal(err)
+	}
+	decideAgentChange(t, env, alice, stale, map[string]any{"decision": "approve"}, "failed")
+	if countRows(t, env, `SELECT count(*) FROM actors WHERE tenant_id=$1 AND display_name='Copy Editor'`, acmeTenant) != 0 {
+		t.Fatal("an unavailable approved model created an Agent")
+	}
+	if retry, again := inDirect.post("agents", createEditor); retry != http.StatusOK || !containsJSONText(again, editorID) {
+		t.Fatalf("replay after model removal=%d %s", retry, again)
 	}
 }
 

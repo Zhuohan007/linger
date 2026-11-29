@@ -293,19 +293,24 @@ func storedRuntimeModel(raw []byte, runtimeType, modelID string) (httpapi.AgentM
 		if string(runtime.Type) != runtimeType {
 			continue
 		}
+		return advertisedModel(runtime, modelID)
+	}
+	return httpapi.AgentModel{}, false
+}
+
+func advertisedModel(runtime httpapi.LocalComputerRuntime, modelID string) (httpapi.AgentModel, bool) {
+	for _, model := range runtime.Models {
+		if model.Id == modelID {
+			return model, true
+		}
+	}
+	if modelID == string(runtime.Type)+"-default" && len(runtime.Models) > 0 {
 		for _, model := range runtime.Models {
-			if model.Id == modelID {
+			if model.IsDefault != nil && *model.IsDefault {
 				return model, true
 			}
 		}
-		if modelID == runtimeType+"-default" && len(runtime.Models) > 0 {
-			for _, model := range runtime.Models {
-				if model.IsDefault != nil && *model.IsDefault {
-					return model, true
-				}
-			}
-			return runtime.Models[0], true
-		}
+		return runtime.Models[0], true
 	}
 	return httpapi.AgentModel{}, false
 }

@@ -571,11 +571,23 @@ components:
           type: string
           minLength: 1
           maxLength: 50000
+        runtime:
+          $ref: "./domain.yaml#/components/schemas/LocalRuntimeType"
+        model:
+          type: string
+          minLength: 1
+          maxLength: 120
+        reasoning_effort:
+          $ref: "./domain.yaml#/components/schemas/AgentReasoningEffort"
+        computer_id:
+          $ref: "./common.yaml#/components/schemas/Id"
+        workspace_grant_id:
+          $ref: "./common.yaml#/components/schemas/Id"
     AgentCreateAgentRequest:
       type: object
       description: >-
-        A new General Agent for the calling Agent's Sponsor. Sponsor, Runtime,
-        and Room are derived by TeamHub, never accepted from the caller.
+        A new General Agent on the caller's Computer and workspace grant. Without
+        a selection it inherits the caller's Runtime, model and reasoning effort.
       additionalProperties: false
       required:
         - invocation_id
@@ -595,6 +607,14 @@ components:
           type: string
           minLength: 1
           maxLength: 50000
+        runtime:
+          $ref: "./domain.yaml#/components/schemas/LocalRuntimeType"
+        model:
+          type: string
+          minLength: 1
+          maxLength: 120
+        reasoning_effort:
+          $ref: "./domain.yaml#/components/schemas/AgentReasoningEffort"
     AgentUpdateAgentRequest:
       type: object
       description: >-

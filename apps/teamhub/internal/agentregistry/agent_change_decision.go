@@ -64,8 +64,14 @@ func (s *Service) applyAgentChangeDecision(ctx context.Context, decision typedca
 	}
 	accountID := sponsor.AccountID.String
 	if targetActorID == "" {
-		actorID, err := s.CreateSponsorAgent(ctx, accountID, decision.TenantID, decision.RequestedByActorID, request.Change(), "agent-change:"+decision.ID)
+		var selected *sponsorRuntimeSelection
+		if request.Runtime != nil {
+			selected = &sponsorRuntimeSelection{config: *request.Runtime, confirmed: true}
+		}
+		actorID, err := s.createSponsorAgent(ctx, accountID, decision.TenantID, decision.RequestedByActorID, request.Change(), selected, "agent-change:"+decision.ID)
 		switch {
+		case errors.As(err, new(*RuntimeSelectionError)), errors.Is(err, ErrAgentPlacementTargetUnavailable):
+			return "", err.Error(), nil
 		case errors.Is(err, ErrAgentLimitReached):
 			return "", "the Sponsor already has 50 Agents.", nil
 		case errors.Is(err, collaboration.ErrAgentSponsorRequired), errors.Is(err, pgx.ErrNoRows):

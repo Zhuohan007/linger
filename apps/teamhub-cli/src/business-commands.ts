@@ -262,6 +262,13 @@ const agentCreate = definition(
   "create_agent",
   "Create a General Agent of your sponsor; it joins this Room when your sponsor is a member.",
   {
+    "--runtime": flag(
+      "Runtime on the caller's Computer. A different runtime uses its default model unless --model is given.",
+    ),
+    "--model": flag("Model advertised by the selected runtime."),
+    "--reasoning-effort": flag(
+      "Reasoning effort supported by the selected model.",
+    ),
     "--name": flag("Stable role-oriented Agent name."),
     "--description": flag("Optional Human-facing description."),
     ...promptOptions,
@@ -270,6 +277,9 @@ const agentCreate = definition(
     assertPositionals(args, 0);
     return {
       input: await validate("create_agent", {
+        ...optional("runtime", option(args, "--runtime")),
+        ...optional("model", option(args, "--model")),
+        ...optional("reasoning_effort", option(args, "--reasoning-effort")),
         name: requiredOption(args, "--name"),
         prompt: await markdownBodySource(args, reader, true, promptFlags),
         ...optional("description", option(args, "--description")),

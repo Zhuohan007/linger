@@ -330,12 +330,26 @@ components:
           minLength: 1
           maxLength: 120
           description: The changed Agent's current name, or the new Agent's name.
+        runtime_selection:
+          $ref: "#/components/schemas/AgentChangeRuntimeSelection"
         changes:
           type: array
           minItems: 1
           maxItems: 3
           items:
             $ref: "#/components/schemas/AgentChangeConfirmationChange"
+    AgentChangeRuntimeSelection:
+      description: The resolved runtime settings shown for an explicit Agent creation choice.
+      type: object
+      additionalProperties: false
+      required: [runtime, model]
+      properties:
+        runtime:
+          $ref: "./domain.yaml#/components/schemas/LocalRuntimeType"
+        model:
+          type: string
+        reasoning_effort:
+          $ref: "./domain.yaml#/components/schemas/AgentReasoningEffort"
     AgentChangeConfirmationChange:
       type: object
       additionalProperties: false

@@ -285,8 +285,15 @@ func truncateActivity(value string) string {
 // A non-empty key replays an earlier creation with that key; a Human
 // creation passes none.
 func (s *Service) ExecuteTenantAgentRegistration(ctx context.Context, accountID, tenantID string, request httpapi.TenantAgentCreateRequest, key string) (idempotency.Result, error) {
+	return s.registerTenantAgent(ctx, accountID, tenantID, request, key, nil)
+}
+
+func (s *Service) registerTenantAgent(ctx context.Context, accountID, tenantID string, request httpapi.TenantAgentCreateRequest, key string, selection *sponsorRuntimeSelection) (idempotency.Result, error) {
 	idempotencyKey := idempotency.AccountKey(accountID, "createTenantAgent:"+tenantID, key)
 	requestHash := idempotency.HashRequest(request)
+	if selection != nil && selection.inputHash != nil {
+		requestHash = selection.inputHash
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return idempotency.Result{}, err
@@ -317,7 +324,7 @@ func (s *Service) ExecuteTenantAgentRegistration(ctx context.Context, accountID,
 		return idempotency.Result{Status: record.Status, Body: append([]byte(nil), record.Body...), Replay: true}, nil
 	}
 
-	actorID, body, err := insertTenantAgent(ctx, tx, queries, tenantID, creator.ID, request)
+	actorID, body, err := insertTenantAgent(ctx, tx, queries, tenantID, creator.ID, request, selection)
 	if err != nil {
 		return idempotency.Result{}, err
 	}
@@ -334,7 +341,7 @@ func (s *Service) ExecuteTenantAgentRegistration(ctx context.Context, accountID,
 
 // insertTenantAgent creates an active Agent for its Sponsor in the caller's
 // transaction and returns its Actor ID and the created Agent's response body.
-func insertTenantAgent(ctx context.Context, tx pgx.Tx, queries *store.Queries, tenantID, creatorID string, request httpapi.TenantAgentCreateRequest) (string, []byte, error) {
+func insertTenantAgent(ctx context.Context, tx pgx.Tx, queries *store.Queries, tenantID, creatorID string, request httpapi.TenantAgentCreateRequest, selection *sponsorRuntimeSelection) (string, []byte, error) {
 	if *request.AgentType == httpapi.CreatableAgentTypeGeneral {
 		// The cap counts Agents created on the Web and by Agents alike.
 		count, err := queries.CountSponsorGeneralAgents(ctx, store.CountSponsorGeneralAgentsParams{
@@ -352,12 +359,22 @@ func insertTenantAgent(ctx context.Context, tx pgx.Tx, queries *store.Queries, t
 	if err != nil {
 		return "", nil, err
 	}
-	request.Runtime.ReasoningEffort = resolveRegistrationReasoningEffort(
-		targetComputer.RuntimeDiagnostics,
-		string(*placement.RuntimeType),
-		request.Runtime.Model,
-		request.Runtime.ReasoningEffort,
-	)
+	if selection != nil {
+		request.Runtime, err = resolveSponsorRuntime(targetComputer.RuntimeDiagnostics, request.Runtime)
+		if err != nil {
+			return "", nil, err
+		}
+		if selection.confirmed && (request.Runtime.Model != selection.config.Model || !sameEffort(request.Runtime.ReasoningEffort, selection.config.ReasoningEffort)) {
+			return "", nil, &RuntimeSelectionError{"runtime", "The approved runtime configuration is no longer available."}
+		}
+	} else {
+		request.Runtime.ReasoningEffort = resolveRegistrationReasoningEffort(
+			targetComputer.RuntimeDiagnostics,
+			string(*placement.RuntimeType),
+			request.Runtime.Model,
+			request.Runtime.ReasoningEffort,
+		)
+	}
 	if err := queries.AcquireUnifiedSkillPolicyExclusiveLock(ctx); err != nil {
 		return "", nil, err
 	}

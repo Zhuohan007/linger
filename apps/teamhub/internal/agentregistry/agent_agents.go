@@ -109,8 +109,12 @@ func ValidAgentProfileChange(change AgentProfileChange) bool {
 }
 
 // CreateSponsorAgent registers a General Agent of the Sponsor with the
-// caller's Runtime, exactly like a Web creation. key makes it idempotent.
+// caller's placement and runtime settings.
 func (s *Service) CreateSponsorAgent(ctx context.Context, accountID, tenantID, callerActorID string, change AgentProfileChange, key string) (string, error) {
+	return s.createSponsorAgent(ctx, accountID, tenantID, callerActorID, change, nil, key)
+}
+
+func (s *Service) createSponsorAgent(ctx context.Context, accountID, tenantID, callerActorID string, change AgentProfileChange, selection *sponsorRuntimeSelection, key string) (string, error) {
 	caller, err := s.queries.GetAgentRegistrationByActor(ctx, store.GetAgentRegistrationByActorParams{
 		ActorID: callerActorID, TenantID: tenantID,
 	})
@@ -121,10 +125,14 @@ func (s *Service) CreateSponsorAgent(ctx context.Context, accountID, tenantID, c
 		return "", collaboration.ErrAgentSponsorRequired
 	}
 	agentType, visibility := httpapi.CreatableAgentTypeGeneral, httpapi.AgentVisibilityScopeSponsor
-	result, err := s.ExecuteTenantAgentRegistration(ctx, accountID, tenantID, httpapi.TenantAgentCreateRequest{
+	runtime := agentRuntimeConfig(agentRegistrationFromRow(caller))
+	if selection != nil {
+		runtime = selection.config
+	}
+	result, err := s.registerTenantAgent(ctx, accountID, tenantID, httpapi.TenantAgentCreateRequest{
 		Name: *change.Name, Description: change.Description, Instructions: *change.Instructions,
-		Runtime: agentRuntimeConfig(agentRegistrationFromRow(caller)), AgentType: &agentType, VisibilityScope: &visibility,
-	}, key)
+		Runtime: runtime, AgentType: &agentType, VisibilityScope: &visibility,
+	}, key, selection)
 	if err != nil {
 		return "", err
 	}
@@ -140,9 +148,10 @@ func (s *Service) CreateSponsorAgent(ctx context.Context, accountID, tenantID, c
 
 // AgentChangeRequest is the stored change a decision runs.
 type AgentChangeRequest struct {
-	Name        *string `json:"name,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Prompt      *string `json:"prompt,omitempty"`
+	Runtime     *httpapi.AgentRuntimeConfig `json:"runtime,omitempty"`
+	Name        *string                     `json:"name,omitempty"`
+	Description *string                     `json:"description,omitempty"`
+	Prompt      *string                     `json:"prompt,omitempty"`
 }
 
 func agentChangeRequestOf(change AgentProfileChange) AgentChangeRequest {

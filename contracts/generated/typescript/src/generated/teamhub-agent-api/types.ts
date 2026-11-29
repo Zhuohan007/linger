@@ -2591,12 +2591,18 @@ export interface components {
       deleted: true;
       routine_id: components["schemas"]["Id"];
     };
-    /** @description A new General Agent for the calling Agent's Sponsor. Sponsor, Runtime, and Room are derived by TeamHub, never accepted from the caller. */
+    /** @enum {string} */
+    LocalRuntimeType: "codex" | "claude" | "pi" | "antigravity";
+    AgentReasoningEffort: string;
+    /** @description A new General Agent on the caller's Computer and workspace grant. Without a selection it inherits the caller's Runtime, model and reasoning effort. */
     AgentCreateAgentRequest: {
       invocation_id: components["schemas"]["AgentInvocationId"];
       name: string;
       description?: string;
       prompt: string;
+      runtime?: components["schemas"]["LocalRuntimeType"];
+      model?: string;
+      reasoning_effort?: components["schemas"]["AgentReasoningEffort"];
     };
     /** @description applied means TeamHub made the change now. confirmation_pending means it waits for the Sponsor's card; TeamHub runs it after approval and tells the caller the result. */
     AgentAgentChangeResponse: {
@@ -2621,6 +2627,11 @@ export interface components {
       name: string;
       description: string;
       prompt: string;
+      runtime?: components["schemas"]["LocalRuntimeType"];
+      model?: string;
+      reasoning_effort?: components["schemas"]["AgentReasoningEffort"];
+      computer_id?: components["schemas"]["Id"];
+      workspace_grant_id?: components["schemas"]["Id"];
     };
     /** @description Changes to one General Agent of the calling Agent's Sponsor. Omitted fields are kept; actor_id defaults to the caller. */
     AgentUpdateAgentRequest: {

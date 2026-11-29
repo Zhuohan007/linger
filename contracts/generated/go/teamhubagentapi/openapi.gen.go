@@ -1112,6 +1112,30 @@ func (e EditNativeDocumentSemanticOperationCommand) Valid() bool {
 	}
 }
 
+// Defines values for LocalRuntimeType.
+const (
+	LocalRuntimeTypeAntigravity LocalRuntimeType = "antigravity"
+	LocalRuntimeTypeClaude      LocalRuntimeType = "claude"
+	LocalRuntimeTypeCodex       LocalRuntimeType = "codex"
+	LocalRuntimeTypePi          LocalRuntimeType = "pi"
+)
+
+// Valid indicates whether the value is a known member of the LocalRuntimeType enum.
+func (e LocalRuntimeType) Valid() bool {
+	switch e {
+	case LocalRuntimeTypeAntigravity:
+		return true
+	case LocalRuntimeTypeClaude:
+		return true
+	case LocalRuntimeTypeCodex:
+		return true
+	case LocalRuntimeTypePi:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReferenceSegmentTargetType.
 const (
 	ReferenceSegmentTargetTypeAgent ReferenceSegmentTargetType = "agent"
@@ -1734,10 +1758,19 @@ type AgentAgentChangeResponseStatus string
 // AgentAgentProfile The current profile of one General Agent of the calling Agent's Sponsor.
 type AgentAgentProfile struct {
 	// ActorId Opaque, case-sensitive identifier. Clients must not infer type or time from it.
-	ActorId     Id     `json:"actor_id"`
-	Description string `json:"description"`
-	Name        string `json:"name"`
-	Prompt      string `json:"prompt"`
+	ActorId Id `json:"actor_id"`
+
+	// ComputerId Opaque, case-sensitive identifier. Clients must not infer type or time from it.
+	ComputerId      *Id                   `json:"computer_id,omitempty"`
+	Description     string                `json:"description"`
+	Model           *string               `json:"model,omitempty"`
+	Name            string                `json:"name"`
+	Prompt          string                `json:"prompt"`
+	ReasoningEffort *AgentReasoningEffort `json:"reasoning_effort,omitempty"`
+	Runtime         *LocalRuntimeType     `json:"runtime,omitempty"`
+
+	// WorkspaceGrantId Opaque, case-sensitive identifier. Clients must not infer type or time from it.
+	WorkspaceGrantId *Id `json:"workspace_grant_id,omitempty"`
 }
 
 // AgentApiError Safe error detail returned by the TeamHub Agent API.
@@ -1959,14 +1992,17 @@ type AgentContextMemberAgentType string
 // AgentContextMemberKind defines model for AgentContextMember.Kind.
 type AgentContextMemberKind string
 
-// AgentCreateAgentRequest A new General Agent for the calling Agent's Sponsor. Sponsor, Runtime, and Room are derived by TeamHub, never accepted from the caller.
+// AgentCreateAgentRequest A new General Agent on the caller's Computer and workspace grant. Without a selection it inherits the caller's Runtime, model and reasoning effort.
 type AgentCreateAgentRequest struct {
 	Description *string `json:"description,omitempty"`
 
 	// InvocationId Stable SHA-256 operation identity derived by the CLI from the Agent identity, command, and caller operation ID. Credential rotation and Runtime restarts do not change it.
-	InvocationId AgentInvocationId `json:"invocation_id"`
-	Name         string            `json:"name"`
-	Prompt       string            `json:"prompt"`
+	InvocationId    AgentInvocationId     `json:"invocation_id"`
+	Model           *string               `json:"model,omitempty"`
+	Name            string                `json:"name"`
+	Prompt          string                `json:"prompt"`
+	ReasoningEffort *AgentReasoningEffort `json:"reasoning_effort,omitempty"`
+	Runtime         *LocalRuntimeType     `json:"runtime,omitempty"`
 }
 
 // AgentCreateRoutineRequest defines model for AgentCreateRoutineRequest.
@@ -2648,6 +2684,9 @@ type AgentReadMessageAuthorKind string
 
 // AgentReadMessageMessageKind defines model for AgentReadMessage.MessageKind.
 type AgentReadMessageMessageKind string
+
+// AgentReasoningEffort defines model for AgentReasoningEffort.
+type AgentReasoningEffort = string
 
 // AgentReferenceMessageSegment Actor-reference segment. Include type: reference, content, target, and target_type.
 type AgentReferenceMessageSegment struct {
@@ -3348,6 +3387,9 @@ type HtmlFragmentSegment struct {
 
 // Id Opaque, case-sensitive identifier. Clients must not infer type or time from it.
 type Id = string
+
+// LocalRuntimeType defines model for LocalRuntimeType.
+type LocalRuntimeType string
 
 // ManifestVersion Immutable strict Semantic Version for a Skill Manifest.
 type ManifestVersion = string

@@ -3,10 +3,13 @@ package typedcard
 import (
 	"encoding/json"
 	"fmt"
+
+	httpapi "github.com/simplexai-labs/linger/contracts-go/teamhubpublic"
 )
 
 // AgentChangeView is what the sponsor reads on an Agent change decision.
 type AgentChangeView struct {
+	RuntimeSelection *httpapi.AgentChangeRuntimeSelection `json:"runtime_selection,omitempty"`
 	// Action is "create" or "update".
 	Action        string        `json:"action"`
 	TargetActorID string        `json:"target_actor_id,omitempty"`

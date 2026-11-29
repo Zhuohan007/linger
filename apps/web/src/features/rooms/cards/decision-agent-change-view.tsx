@@ -4,7 +4,10 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { useT } from "@/i18n/use-translation";
 
-import { AgentChangeFields } from "./agent-change-fields";
+import {
+  AgentChangeFields,
+  type AgentFieldChange,
+} from "./agent-change-fields";
 import { cardsMessages } from "./cards.messages";
 import type { DecisionMessageCard } from "./decision-card";
 
@@ -17,7 +20,21 @@ type AgentChange = AgentChangeView["changes"][number];
  * new value.
  */
 export function AgentChangeDecisionView({ view }: { view: AgentChangeView }) {
-  const fields = view.changes.filter((change) => change.field !== "prompt");
+  const fields: AgentFieldChange[] = view.changes.filter(
+    (change) => change.field !== "prompt",
+  );
+  const selection = view.runtime_selection;
+  if (selection) {
+    fields.push(
+      { field: "runtime", after: selection.runtime },
+      { field: "model", after: selection.model },
+    );
+    if (selection.reasoning_effort)
+      fields.push({
+        field: "reasoning_effort",
+        after: selection.reasoning_effort,
+      });
+  }
   const prompt = view.changes.find((change) => change.field === "prompt");
   return (
     <>

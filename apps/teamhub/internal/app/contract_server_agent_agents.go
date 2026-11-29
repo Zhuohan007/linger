@@ -17,7 +17,7 @@ import (
 
 // Agents create and change Agents of their own Sponsor. TeamHub
 // decides whether a change runs now or waits for the Sponsor's card; the
-// caller never chooses its Sponsor, Runtime, or Room.
+// caller never chooses its Sponsor, Computer, workspace grant, or Room.
 
 func (a *App) decodeAgentRequest(c *gin.Context, target any) bool {
 	body := http.MaxBytesReader(c.Writer, c.Request.Body, agentregistry.AgentRequestMaxBytes)
@@ -31,9 +31,14 @@ func (a *App) decodeAgentRequest(c *gin.Context, target any) bool {
 // writeAgentChangeError maps errors of the Agent commands; it reports false
 // when err is nil.
 func (a *App) writeAgentChangeError(c *gin.Context, action string, err error) bool {
+	var selection *agentregistry.RuntimeSelectionError
 	switch {
 	case err == nil:
 		return false
+	case errors.As(err, &selection):
+		a.writeAgentAPIErrorWithIssues(c, http.StatusBadRequest, api.AgentApiErrorCodeInvalidInput, "Runtime selection is invalid", []api.AgentApiErrorIssue{{
+			Path: selection.Field, Code: "invalid_value", Message: selection.Message,
+		}})
 	case errors.Is(err, pgx.ErrNoRows):
 		a.writeAgentAPIError(c, http.StatusNotFound, api.AgentApiErrorCodeNotFound, "Agent was not found")
 	case errors.Is(err, collaboration.ErrAgentSponsorRequired):

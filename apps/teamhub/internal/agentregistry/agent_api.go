@@ -17,7 +17,7 @@ import (
 
 // Agents create and change Agents of their own Sponsor. TeamHub
 // decides whether a change runs now or waits for the Sponsor's card; the
-// caller never chooses its Sponsor, Runtime, or Room.
+// caller never chooses its Sponsor, Computer, workspace grant, or Room.
 
 // AgentChange is the outcome of an Agent's create or update command: a
 // response body when the change ran or replays, or the Sponsor's decision
@@ -48,10 +48,25 @@ func (s *Service) GetSponsorAgent(ctx context.Context, authorizer agentauth.Auth
 	if err := tx.Commit(ctx); err != nil {
 		return api.AgentAgentProfile{}, err
 	}
-	return api.AgentAgentProfile{
+	profile := api.AgentAgentProfile{
+		Model:   &target.registration.RuntimeModel,
 		ActorId: target.registration.ActorID, Name: target.name,
 		Description: target.registration.Description, Prompt: target.registration.Instructions,
-	}, nil
+	}
+	if target.registration.LocalRuntimeType.Valid {
+		runtime := api.LocalRuntimeType(target.registration.LocalRuntimeType.String)
+		profile.Runtime = &runtime
+	}
+	if target.registration.ComputerID.Valid {
+		profile.ComputerId = &target.registration.ComputerID.String
+	}
+	if target.registration.WorkspaceGrantID.Valid {
+		profile.WorkspaceGrantId = &target.registration.WorkspaceGrantID.String
+	}
+	if target.registration.RuntimeReasoningEffort.Valid {
+		profile.ReasoningEffort = &target.registration.RuntimeReasoningEffort.String
+	}
+	return profile, nil
 }
 
 // UpdateSponsorAgent changes the profile of the caller, or of another
@@ -192,16 +207,50 @@ func (s *Service) CreateSponsorGeneralAgent(ctx context.Context, authorizer agen
 			return AgentChange{}, ErrAgentLimitReached
 		}
 	}
+	var selected *sponsorRuntimeSelection
+	if request.Runtime != nil || request.Model != nil || request.ReasoningEffort != nil {
+		caller, err := queries.GetAgentRegistrationByActor(ctx, store.GetAgentRegistrationByActorParams{ActorID: auth.AgentActorID, TenantID: auth.TenantID})
+		if err != nil {
+			return AgentChange{}, err
+		}
+		config, err := requestedSponsorRuntime(agentRuntimeConfig(agentRegistrationFromRow(caller)), request)
+		if err != nil {
+			return AgentChange{}, err
+		}
+		if !sponsorMember {
+			computer, err := requireAgentPlacementTarget(ctx, queries, auth.TenantID, auth.SponsorActorID, *config.Placement.ComputerId, *config.Placement.WorkspaceGrantId)
+			if err != nil {
+				return AgentChange{}, err
+			}
+			config, err = resolveSponsorRuntime(computer.RuntimeDiagnostics, config)
+			if err != nil {
+				return AgentChange{}, err
+			}
+		}
+		selected = &sponsorRuntimeSelection{config: config, inputHash: idempotency.HashRequest(struct {
+			Caller  string
+			Request api.AgentCreateAgentRequest
+		}{auth.AgentActorID, request})}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return AgentChange{}, err
 	}
 	if !sponsorMember {
+		stored := agentChangeRequestOf(change)
+		view := agentCreateCard(change)
+		if selected != nil {
+			stored.Runtime = &selected.config
+			view.RuntimeSelection = &httpapi.AgentChangeRuntimeSelection{
+				Runtime: *selected.config.Placement.RuntimeType, Model: selected.config.Model,
+				ReasoningEffort: selected.config.ReasoningEffort,
+			}
+		}
 		return AgentChange{Auth: auth, Confirm: &typedcard.AgentChangeDecision{
-			Request: typedcard.AgentChangeRequest{Change: agentChangeRequestOf(change)},
-			View:    agentCreateCard(change),
+			Request: typedcard.AgentChangeRequest{Change: stored},
+			View:    view,
 		}}, nil
 	}
-	actorID, err := s.CreateSponsorAgent(ctx, accountID, auth.TenantID, auth.AgentActorID, change, "agent-create:"+request.InvocationId)
+	actorID, err := s.createSponsorAgent(ctx, accountID, auth.TenantID, auth.AgentActorID, change, selected, "agent-create:"+request.InvocationId)
 	if err != nil {
 		return AgentChange{}, err
 	}

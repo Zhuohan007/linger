@@ -5399,12 +5399,22 @@ type AgentChangeDecisionView struct {
 	AgentName string                          `json:"agent_name"`
 	Changes   []AgentChangeConfirmationChange `json:"changes"`
 
+	// RuntimeSelection The resolved runtime settings shown for an explicit Agent creation choice.
+	RuntimeSelection *AgentChangeRuntimeSelection `json:"runtime_selection,omitempty"`
+
 	// TargetActorId Opaque, case-sensitive identifier. Clients must not infer type or time from it.
 	TargetActorId *Id `json:"target_actor_id,omitempty"`
 }
 
 // AgentChangeDecisionViewAction defines model for AgentChangeDecisionView.Action.
 type AgentChangeDecisionViewAction string
+
+// AgentChangeRuntimeSelection The resolved runtime settings shown for an explicit Agent creation choice.
+type AgentChangeRuntimeSelection struct {
+	Model           string                `json:"model"`
+	ReasoningEffort *AgentReasoningEffort `json:"reasoning_effort,omitempty"`
+	Runtime         LocalRuntimeType      `json:"runtime"`
+}
 
 // AgentCreatedNotice The Message author, an Agent, created this General Agent. Without approved_by it was created here and joined this Room; with approved_by it was created after that Human approved the confirmation card and joined no Room.
 type AgentCreatedNotice struct {

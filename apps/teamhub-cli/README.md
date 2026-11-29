@@ -76,6 +76,13 @@ teamhub agent create --name 'Reviewer' --description 'Checks patches' --prompt-f
 teamhub agent update --agent-id <actor-id> --prompt-file ./reviewer.md --json
 ```
 
+By default, a new Agent inherits the caller's Computer, workspace grant, runtime,
+model and reasoning effort. To select another advertised configuration, pass
+`--runtime`, `--model` or `--reasoning-effort` to `agent create`. For example,
+`--runtime claude --reasoning-effort high` uses the default model for Claude
+Code when switching to it, provided that model supports high effort.
+`teamhub agent get --agent-id <actor-id> --json` returns the saved settings.
+
 ## Windows Subsystem for Linux
 
 When Pi runs the Desktop TeamHub CLI from WSL, use Linux paths directly for Room message attachments (`--attach` and JSON `content-path`), command input files (`--file`, `--prompt-file`), and `docs` file and image arguments. Quote paths with spaces. Message text is passed through as text.

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { teamHubIdSchema } from "../message-segments.js";
+import { codePointString } from "./creation-schemas.js";
 
 const agentNameSchema = z
   .string()
@@ -22,8 +23,30 @@ export const getAgentInputSchema = z
   .strict()
   .describe("One General Agent of the current Human sponsor to read.");
 
+const runtimeOptions = {
+  runtime: z
+    .enum(["codex", "claude", "pi", "antigravity"])
+    .optional()
+    .describe("Runtime on the caller's Computer."),
+  model: codePointString({ max: 120, nonBlank: true })
+    .optional()
+    .describe("Model ID advertised by the runtime."),
+  reasoning_effort: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,19}$/)
+    .optional()
+    .describe("Reasoning effort supported by the model."),
+};
+
 export const agentProfileSchema = z
   .object({
+    ...runtimeOptions,
+    computer_id: teamHubIdSchema
+      .optional()
+      .describe("Computer hosting the Agent."),
+    workspace_grant_id: teamHubIdSchema
+      .optional()
+      .describe("Workspace grant used by the Agent."),
     actor_id: teamHubIdSchema.describe("Exact Agent Actor ID."),
     name: agentNameSchema.describe("Current Agent display name."),
     description: agentDescriptionSchema.describe(
@@ -38,6 +61,7 @@ export const agentProfileSchema = z
 
 export const createAgentInputSchema = z
   .object({
+    ...runtimeOptions,
     name: agentNameSchema.describe("Stable role-oriented display name."),
     prompt: agentPromptSchema.describe(
       "Complete standalone working instructions for the new Agent.",
@@ -48,7 +72,7 @@ export const createAgentInputSchema = z
   })
   .strict()
   .describe(
-    "A new General Agent for the current Human sponsor; TeamHub derives its sponsor, Runtime and Room.",
+    "A new General Agent for the current Human sponsor; it inherits the caller's runtime settings unless overridden.",
   );
 
 export const updateAgentInputSchema = z
